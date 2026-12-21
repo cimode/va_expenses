@@ -1,109 +1,71 @@
-![LangChain Academy](https://cdn.prod.website-files.com/65b8cd72835ceeacd4449a53/66e9eba1020525eea7873f96_LCA-big-green%20(2).svg)
+# VA Expenses
 
-## Introduction
+A console-based personal finance assistant built with LangGraph and Claude: you describe expenses in plain language, and an agent records them in SQLite, summarizes spending, analyzes monthly trends and suggests a budget. It is a learning project for multi-step agent graphs with tool calling.
 
-Welcome to LangChain Academy! 
-This is a growing set of modules focused on foundational concepts within the LangChain ecosystem. 
-Module 0 is basic setup and Modules 1 - 4 focus on LangGraph, progressively adding more advanced themes. 
-In each module folder, you'll see a set of notebooks. A LangChain Academy accompanies each notebook 
-to guide you through the topic. Each module also has a `studio` subdirectory, with a set of relevant 
-graphs that we will explore using the LangGraph API and Studio.
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-0.3+-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
+![Anthropic Claude](https://img.shields.io/badge/Claude-3.5_Haiku-D97757?style=flat-square&logo=anthropic&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
 
-## Setup
+## Highlights
 
-### Python version
+- **Explicit agent graph.** `main_graph.py` defines a `StateGraph` with four nodes: `intent_analyzer` → `data_retriever` → `assistant` ⇄ `tools`. Intent and retrieved data are injected as system messages, so the tool-calling assistant starts each turn with context.
+- **Intent classification step.** `agents/analyzer.py` prompts Claude (temperature 0) to return JSON with one of six intents (`ADD_EXPENSE`, `ADD_INCOME`, `GET_SUMMARY`, `CREATE_BUDGET`, `ANALYZE_TREND`, `GENERAL_ADVICE`), a confidence score and extracted fields (amount, category, date). It strips Markdown code fences before parsing and falls back to an `ERROR` intent instead of raising.
+- **Typed tools over a real database.** `tools/utils.py` exposes four LangChain `@tool` functions (`add_expense`, `get_expense_summary`, `suggest_budget`, `analyze_spending_trend`) backed by parameterized SQLite queries in `tools/db.py`. Records are dataclasses (`tools/schemas.py`); the schema is created on import.
+- **Per-session memory.** The graph is compiled with a `MemorySaver` checkpointer and each console session gets its own `thread_id`, so follow-up questions keep the conversation context.
+- **Configuration from the environment.** Model and database path come from `.env` (`config.py`), defaulting to `claude-3-5-haiku-latest` and `data/expenses.db`.
 
-To get the most out of this course, please ensure you're using Python 3.11 or later. 
-This version is required for optimal compatibility with LangGraph. If you're on an older version, 
-upgrading will ensure everything runs smoothly.
-```
-python3 --version
-```
+## Architecture
 
-### Clone repo
-```
-git clone https://github.com/langchain-ai/langchain-academy.git
-$ cd langchain-academy
-```
-
-### Create an environment and install dependencies
-#### Mac/Linux/WSL
-```
-$ python3 -m venv lc-academy-env
-$ source lc-academy-env/bin/activate
-$ pip install -r requirements.txt
-```
-#### Windows Powershell
-```
-PS> python3 -m venv lc-academy-env
-PS> Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
-PS> lc-academy-env\scripts\activate
-PS> pip install -r requirements.txt
+```mermaid
+flowchart LR
+  START --> A[intent_analyzer]
+  A --> R[data_retriever]
+  R --> S[assistant]
+  S -->|tool call| T[tools]
+  T --> S
+  S -->|final answer| END
+  T -.-> DB[(SQLite)]
+  R -.-> DB
 ```
 
-### Running notebooks
-If you don't have Jupyter set up, follow installation instructions [here](https://jupyter.org/install).
-```
-$ jupyter notebook
-```
+## Tech stack
 
-### Setting up env variables
-Briefly going over how to set up environment variables. You can also 
-use a `.env` file with `python-dotenv` library.
-#### Mac/Linux/WSL
-```
-$ export API_ENV_VAR="your-api-key-here"
-```
-#### Windows Powershell
-```
-PS> $env:API_ENV_VAR = "your-api-key-here"
+Python, LangGraph, LangChain (`langchain-anthropic`, `langchain-core`), Claude 3.5 Haiku, SQLite, python-dotenv.
+
+## Getting started
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+echo "ANTHROPIC_API_KEY=your_key" > .env
+python console.py
 ```
 
-### Set OpenAI API key
-* If you don't have an OpenAI API key, you can sign up [here](https://openai.com/index/openai-api/).
-*  Set `OPENAI_API_KEY` in your environment 
+Optional variables: `LLM_MODEL`, `DB_PATH`.
 
-### Sign up and Set LangSmith API
-* Sign up for LangSmith [here](https://smith.langchain.com/), find out more about LangSmith
-* and how to use it within your workflow [here](https://www.langchain.com/langsmith), and relevant library [docs](https://docs.smith.langchain.com/)!
-*  Set `LANGCHAIN_API_KEY`, `LANGCHAIN_TRACING_V2=true` in your environment 
+In the console, try `I spent $45 on groceries yesterday`, `What did I spend on food this month?` or `Create a budget for me`. Type `help`, `clear` or `exit`.
 
-### Set up Tavily API for web search
-
-* Tavily Search API is a search engine optimized for LLMs and RAG, aimed at efficient, 
-quick, and persistent search results. 
-* You can sign up for an API key [here](https://tavily.com/). 
-It's easy to sign up and offers a very generous free tier. Some lessons (in Module 4) will use Tavily. 
-
-* Set `TAVILY_API_KEY` in your environment.
-
-### Set up LangGraph Studio
-
-* LangGraph Studio is a custom IDE for viewing and testing agents.
-* Studio can be run locally and opened in your browser on Mac, Windows, and Linux.
-* See documentation [here](https://langchain-ai.github.io/langgraph/concepts/langgraph_studio/#local-development-server) on the local Studio development server and [here](https://langchain-ai.github.io/langgraph/how-tos/local-studio/#run-the-development-server). 
-* Graphs for LangGraph Studio are in the `module-x/studio/` folders.
-* To start the local development server, run the following command in your terminal in the `/studio` directory each module:
+## Project structure
 
 ```
-langgraph dev
+console.py         console UI and chat loop (entry point)
+main_graph.py      LangGraph definition
+agents/            intent analyzer, data retriever, financial advisor
+tools/             LangChain tools, SQLite access, dataclasses
+state/             graph state (extends MessagesState)
+config.py          environment configuration
 ```
 
-You should see the following output:
-```
-- 🚀 API: http://127.0.0.1:2024
-- 🎨 Studio UI: https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
-- 📚 API Docs: http://127.0.0.1:2024/docs
-```
+## Status and next steps
 
-Open your browser and navigate to the Studio UI: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`.
+This is a work in progress. A FastAPI + WebSocket API is being built on the `dev` branch.
 
-* To use Studio, you will need to create a .env file with the relevant API keys
-* Run this from the command line to create these files for module 1 to 6, as an example:
-```
-for i in {1..6}; do
-  cp module-$i/studio/.env.example module-$i/studio/.env
-  echo "OPENAI_API_KEY=\"$OPENAI_API_KEY\"" > module-$i/studio/.env
-done
-echo "TAVILY_API_KEY=\"$TAVILY_API_KEY\"" >> module-4/studio/.env
-```
+- The `assistant` conditional edge maps `"action"` to the tools node, while current LangGraph `tools_condition` returns `"tools"`. That mapping has to be updated before tool calls can run through the graph.
+- `main.py` is an earlier single-node version and is not the entry point; `langgraph.json` still points to it. Both should be updated or removed.
+- `agents/advisor.py` (`FinancialAdvisor`) is written but not yet wired into the graph.
+- Add tests for the SQLite layer and the tools, and use structured output (tool-based JSON) in the analyzer instead of parsing free text.
+
+---
+
+Built by [Cristian Moreno](https://cimodev.vercel.app) · [LinkedIn](https://www.linkedin.com/in/cristianfmorenoc)
