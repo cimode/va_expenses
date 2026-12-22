@@ -1,21 +1,45 @@
-# VA Expenses
+<h1 align="center">VA Expenses</h1>
+<p align="center"><b>A console finance assistant: describe expenses in plain language and a LangGraph agent records and analyzes them.</b><br><sub>Personal learning project for multi-step agent graphs with tool calling (work in progress)</sub></p>
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="LangGraph" src="https://img.shields.io/badge/LangGraph-0.3+-1C3C3C?style=flat-square&logo=langchain&logoColor=white">
+  <img alt="Claude" src="https://img.shields.io/badge/Claude-3.5_Haiku-D97757?style=flat-square&logo=anthropic&logoColor=white">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white">
+</p>
 
-A console-based personal finance assistant built with LangGraph and Claude: you describe expenses in plain language, and an agent records them in SQLite, summarizes spending, analyzes monthly trends and suggests a budget. It is a learning project for multi-step agent graphs with tool calling.
-
-![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![LangGraph](https://img.shields.io/badge/LangGraph-0.3+-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
-![Anthropic Claude](https://img.shields.io/badge/Claude-3.5_Haiku-D97757?style=flat-square&logo=anthropic&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+<table>
+<tr><td width="25%"><b>What</b></td><td>Chat in the terminal to record expenses, get summaries, monthly trends and a suggested budget, stored in SQLite.</td></tr>
+<tr><td><b>Why it's interesting</b></td><td>An explicit LangGraph state graph: intent classification, data retrieval, then a tool-calling assistant with per-session memory.</td></tr>
+<tr><td><b>Stack</b></td><td>Python, LangGraph, LangChain (langchain-anthropic, langchain-core), Claude 3.5 Haiku, SQLite, python-dotenv</td></tr>
+</table>
 
 ## Highlights
 
-- **Explicit agent graph.** `main_graph.py` defines a `StateGraph` with four nodes: `intent_analyzer` → `data_retriever` → `assistant` ⇄ `tools`. Intent and retrieved data are injected as system messages, so the tool-calling assistant starts each turn with context.
-- **Intent classification step.** `agents/analyzer.py` prompts Claude (temperature 0) to return JSON with one of six intents (`ADD_EXPENSE`, `ADD_INCOME`, `GET_SUMMARY`, `CREATE_BUDGET`, `ANALYZE_TREND`, `GENERAL_ADVICE`), a confidence score and extracted fields (amount, category, date). It strips Markdown code fences before parsing and falls back to an `ERROR` intent instead of raising.
-- **Typed tools over a real database.** `tools/utils.py` exposes four LangChain `@tool` functions (`add_expense`, `get_expense_summary`, `suggest_budget`, `analyze_spending_trend`) backed by parameterized SQLite queries in `tools/db.py`. Records are dataclasses (`tools/schemas.py`); the schema is created on import.
-- **Per-session memory.** The graph is compiled with a `MemorySaver` checkpointer and each console session gets its own `thread_id`, so follow-up questions keep the conversation context.
-- **Configuration from the environment.** Model and database path come from `.env` (`config.py`), defaulting to `claude-3-5-haiku-latest` and `data/expenses.db`.
+- **Explicit agent graph** — `StateGraph` with `intent_analyzer` → `data_retriever` → `assistant` ⇄ `tools`; intent and data are injected as system messages (`main_graph.py`).
+- **Intent classification** — Claude at temperature 0 returns JSON with one of six intents, a confidence score and extracted fields; falls back to an `ERROR` intent instead of raising (`agents/analyzer.py`).
+- **Typed tools over a real database** — four LangChain `@tool` functions backed by parameterized SQLite queries and dataclass records (`tools/utils.py`, `tools/db.py`, `tools/schemas.py`).
+- **Per-session memory** — compiled with a `MemorySaver` checkpointer and one `thread_id` per console session (`console.py`).
 
-## Architecture
+## Getting started
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+echo "ANTHROPIC_API_KEY=your_key" > .env
+python console.py
+```
+
+Try `I spent $45 on groceries yesterday`, `What did I spend on food this month?` or `Create a budget for me`. Commands: `help`, `clear`, `exit`.
+
+<details><summary><b>Configuration</b></summary>
+
+Model and database path come from `.env` (`config.py`). Optional variables: `LLM_MODEL` (default `claude-3-5-haiku-latest`) and `DB_PATH` (default `data/expenses.db`). The SQLite schema is created on import.
+
+The six intents are `ADD_EXPENSE`, `ADD_INCOME`, `GET_SUMMARY`, `CREATE_BUDGET`, `ANALYZE_TREND` and `GENERAL_ADVICE`. The analyzer strips Markdown code fences before parsing. The tools are `add_expense`, `get_expense_summary`, `suggest_budget` and `analyze_spending_trend`.
+
+</details>
+
+<details><summary><b>Architecture</b></summary>
 
 ```mermaid
 flowchart LR
@@ -29,24 +53,9 @@ flowchart LR
   R -.-> DB
 ```
 
-## Tech stack
+</details>
 
-Python, LangGraph, LangChain (`langchain-anthropic`, `langchain-core`), Claude 3.5 Haiku, SQLite, python-dotenv.
-
-## Getting started
-
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-echo "ANTHROPIC_API_KEY=your_key" > .env
-python console.py
-```
-
-Optional variables: `LLM_MODEL`, `DB_PATH`.
-
-In the console, try `I spent $45 on groceries yesterday`, `What did I spend on food this month?` or `Create a budget for me`. Type `help`, `clear` or `exit`.
-
-## Project structure
+<details><summary><b>Project structure</b></summary>
 
 ```
 console.py         console UI and chat loop (entry point)
@@ -57,15 +66,18 @@ state/             graph state (extends MessagesState)
 config.py          environment configuration
 ```
 
-## Status and next steps
+</details>
+
+<details><summary><b>Trade-offs and next steps</b></summary>
 
 This is a work in progress. A FastAPI + WebSocket API is being built on the `dev` branch.
 
-- The `assistant` conditional edge maps `"action"` to the tools node, while current LangGraph `tools_condition` returns `"tools"`. That mapping has to be updated before tool calls can run through the graph.
+- Known bug: the `assistant` conditional edge maps `"action"` to the tools node, while current LangGraph `tools_condition` returns `"tools"`. That mapping has to be updated before tool calls can run through the graph.
 - `main.py` is an earlier single-node version and is not the entry point; `langgraph.json` still points to it. Both should be updated or removed.
 - `agents/advisor.py` (`FinancialAdvisor`) is written but not yet wired into the graph.
 - Add tests for the SQLite layer and the tools, and use structured output (tool-based JSON) in the analyzer instead of parsing free text.
 
----
+</details>
 
-Built by [Cristian Moreno](https://cimodev.vercel.app) · [LinkedIn](https://www.linkedin.com/in/cristianfmorenoc)
+---
+<sub>Built by <a href="https://cimodev.vercel.app">Cristian Moreno</a> · <a href="https://www.linkedin.com/in/cristianfmorenoc">LinkedIn</a> · <a href="https://github.com/cimode">More repos</a></sub>
